@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secret Messages & Chat</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-messaging-compat.js"></script>
+    <!-- QR Code Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #0a0a0f; color: white; min-height: 100vh; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        
+        .header { text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius: 0 0 30px 30px; margin-bottom: 30px; position: relative; }
+        .logo { width: 70px; height: 70px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; font-size: 30px; }
+        h1 { font-size: 26px; margin-bottom: 10px; }
+        
+        .feature-card {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+        }
+        .feature-card:hover { transform: translateY(-3px); border-color: #667eea; }
+        .feature-card h3 { font-size: 20px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+        .feature-card p { color: #aaa; font-size: 14px; }
+        .feature-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        
+        .notif-badge {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: #ff4757;
+            color: white;
+            min-width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            animation: pulse 1.5s infinite;
+            z-index: 10;
+        }
+        .notif-badge.show { display: flex; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        
+        .box { background: #16162a; border-radius: 20px; padding: 25px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.05); }
+        .link-box { 
+            background: rgba(0,0,0,0.3); 
+            border: 2px dashed #667eea; 
+            border-radius: 15px; 
+            padding: 15px; 
+            margin: 15px 0;
+            font-family: monospace; 
+            font-size: 12px; 
+            word-break: break-all;
+            color: #667eea;
+        }
+        .btn { 
+            width: 100%; 
+            padding: 16px; 
+            border-radius: 12px; 
+            border: none; 
+            font-size: 16px; 
+            font-weight: 600; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-whatsapp { background: #25d366; color: white; }
+        .btn-chat { background: linear-gradient(135deg, #00d084 0%, #00b894 100%); color: white; }
+        .btn-scan { background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%); color: white; }
+        .btn-refresh { background: linear-gradient(135deg, #ffa502 0%, #e67e22 100%); color: white; }
+        .btn-small { padding: 8px 16px; font-size: 14px; width: auto; display: inline-flex; }
+        
+        .message { 
+            background: rgba(0,0,0,0.2); 
+            border-radius: 15px; 
+            padding: 20px; 
+            margin-bottom: 15px; 
+            border-left: 3px solid #667eea;
+            animation: slideIn 0.4s ease;
+        }
+        .message.new { border-left-color: #ff4757; background: rgba(255, 71, 87, 0.1); animation: slideIn 0.4s ease, highlight 2s ease; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes highlight { 0%, 100% { background: rgba(255, 71, 87, 0.1); } 50% { background: rgba(255, 71, 87, 0.3); } }
+        
+        .empty { text-align: center; padding: 50px; color: #666; }
+        
+        .page { display: none; }
+        .page.active { display: block; }
+        
+        /* QR Code Styles */
+        .qr-section {
+            text-align: center;
+            padding: 20px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 15px;
+            margin: 15px 0;
+        }
+        .qr-container {
+            display: inline-block;
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .qr-container canvas, .qr-container img {
+            display: block;
+            max-width: 200px;
+            height: auto;
+        }
+        .qr-label {
+            font-size: 14px;
+            color: #aaa;
+            margin-top: 10px;
+        }
+        
+        .chat-container { display: flex; flex-direction: column; height: calc(100vh - 200px); }
+        .messages-area { 
+            flex: 1; 
+            overflow-y: auto; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column;
+            gap: 15px;
+            background: #0a0a0f;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            scroll-behavior: smooth;
+        }
+        .chat-message { 
+            max-width: 80%; 
+            padding: 12px 16px; 
+            border-radius: 18px; 
+            font-size: 15px; 
+            line-height: 1.4;
+            word-break: break-word;
+            position: relative;
+        }
+        .chat-message.sent { 
+            align-self: flex-end; 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-bottom-right-radius: 4px;
+        }
+        .chat-message.received { 
+            align-self: flex-start; 
+            background: #16162a; 
+            border: 1px solid rgba(255,255,255,0.1);
+            border-bottom-left-radius: 4px;
+        }
+        .chat-message .sender-name {
+            font-size: 11px;
+            color: rgba(255,255,255,0.7);
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+        .chat-time { font-size: 11px; color: rgba(255,255,255,0.6); margin-top: 5px; display: block; }
+        
+        .chat-input-area { display: flex; gap: 10px; align-items: center; }
+        .chat-input {
+            flex: 1;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 25px;
+            padding: 12px 20px;
+            color: white;
+            font-size: 15px;
+            outline: none;
+        }
+        .chat-input:focus { border-color: #667eea; }
+        .chat-send {
+            width: 45px; height: 45px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none; border-radius: 50%;
+            color: white; font-size: 18px;
+            cursor: pointer; display: flex;
+            align-items: center; justify-content: center;
+        }
+        
+        .toast { 
+            position: fixed; 
+            bottom: 100px; 
+            left: 50%; 
+            transform: translateX(-50%) translateY(100px); 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; 
+            padding: 16px 24px; 
+            border-radius: 50px; 
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+            font-weight: 600;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+        
+        /* Room List Styles */
+        .room-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .room-item {
+            background: rgba(0,0,0,0.2);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .room-item:hover {
+            background: rgba(102, 126, 234, 0.1);
+            border-color: rgba(102, 126, 234, 0.3);
+        }
+        .room-info {
+            flex: 1;
+        }
+        .room-name {
+            font-weight: 600;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+        .room-code {
+            font-size: 12px;
+            color: #888;
+            font-family: monospace;
+        }
+        .room-unread {
+            background: #ff4757;
+            color: white;
+            min-width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        .delete-room {
+            background: rgba(255, 71, 87, 0.2);
+            color: #ff4757;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+        
+        .scanner-modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 3000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .scanner-modal.show { display: flex; }
+        .scanner-box {
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 1;
+            border: 3px solid #667eea;
+            border-radius: 20px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.5);
+        }
+        .scanner-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: 2px;
+            background: #00ff00;
+            box-shadow: 0 0 10px #00ff00;
+            animation: scanLine 2s linear infinite;
+            z-index: 10;
+        }
+        @keyframes scanLine {
+            0%, 100% { opacity: 0; top: 20%; }
+            50% { opacity: 1; top: 80%; }
+        }
+        
+        .notif-banner {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+        }
+        .notif-banner.show { display: flex; }
+        
+        .edit-name-modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .edit-name-modal.show { display: flex; }
+        
+        .fcm-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+        .fcm-status.show { display: flex; }
+        
+        textarea {
+            width: 100%;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 15px;
+            color: white;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 120px;
+            font-family: inherit;
+            margin-bottom: 15px;
+        }
+        textarea:focus { outline: none; border-color: #667eea; }
+        
+        .modal-overlay {
+            display: none;
+        }
+        
+        .share-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="fcm-status" id="fcmStatus">
+    <span>🔔</span> Push Active
+</div>
+
+<!-- ==================== QR SCANNER MODAL (FIXED) ==================== -->
+<div class="scanner-modal" id="scannerModal">
+    <h2 style="margin-bottom: 20px;">📷 Scan QR Code</h2>
+    <div class="scanner-box">
+        <video id="scannerVideo" style="width: 100%; height: 100%; object-fit: cover;" autoplay playsinline muted></video>
+        <div class="scanner-overlay"></div>
+    </div>
+    <p style="margin-top: 20px; color: #888;" id="scannerStatus">Point camera at a QR code</p>
+    <button class="btn btn-secondary" onclick="closeScanner()" style="margin-top: 20px; width: auto; padding: 12px 30px;">Cancel</button>
+</div>
+
+<!-- ==================== MAIN MENU ==================== -->
+<div id="menuPage" class="page active">
+    <div class="header">
+        <div class="logo">🎭</div>
+        <h1>Secret App</h1>
+        <p style="color: #888; font-size: 14px;">Anonymous messaging & chat</p>
+    </div>
+    
+    <div class="container">
+        <div class="notif-banner" id="notifBanner">
+            <span>🔔 Enable push notifications?</span>
+            <button onclick="enablePushNotifications()" class="btn btn-small" style="width: auto; background: white; color: #667eea; margin: 0;">Enable</button>
+        </div>
+        
+        <div class="feature-card" onclick="showMessages()">
+            <div class="notif-badge" id="msgBadge">0</div>
+            <h3><div class="feature-icon">📨</div>Secret Messages</h3>
+            <p>Receive anonymous messages. Scan QR codes to connect instantly.</p>
+        </div>
+        
+        <div class="feature-card" onclick="showChat()">
+            <div class="notif-badge" id="chatBadge">0</div>
+            <h3><div class="feature-icon" style="background: linear-gradient(135deg, #00d084 0%, #00b894 100%);">💬</div>Secret Chat</h3>
+            <p>Join private chat rooms. Name them like contacts!</p>
+        </div>
+        
+        <button class="btn btn-scan" onclick="openScanner()">📷 Scan QR Code</button>
+    </div>
+</div>
+
+<!-- ==================== SECRET MESSAGES ==================== -->
+<div id="msgPage" class="page">
+    <div class="header">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 20px; width: auto; padding: 8px 16px;" onclick="showMenu()">← Back</button>
+        <div class="logo">📨</div>
+        <h1>Secret Messages</h1>
+    </div>
+    
+    <div class="container">
+        <div class="box">
+            <h3 style="margin-bottom: 15px;">🔗 Your Personal Link</h3>
+            <div class="link-box" id="msgLink">Loading...</div>
+            
+            <div class="qr-section">
+                <div class="qr-container" id="msgQR"></div>
+                <div class="qr-label">📱 Scan with Google Lens</div>
+            </div>
+            
+            <div class="share-grid">
+                <button class="btn btn-primary" onclick="copyLink('msg')">📋 Copy</button>
+                <button class="btn btn-whatsapp" onclick="shareWhatsApp('msg')">📱 WhatsApp</button>
+            </div>
+            <button class="btn btn-secondary" onclick="downloadQR('msg')" style="margin-top: 10px;">💾 Download QR</button>
+        </div>
+        
+        <div class="box">
+            <h3 style="margin-bottom: 20px;">📨 Messages <span id="msgCount">0</span></h3>
+            <div id="msgList">
+                <div class="empty">
+                    <div style="font-size: 50px; margin-bottom: 15px;">📭</div>
+                    <p>No messages yet</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SEND MESSAGE ==================== -->
+<div id="sendPage" class="page">
+    <div class="header">
+        <div class="logo">🎭</div>
+        <h1>Send Anonymously</h1>
+    </div>
+    
+    <div class="container" style="padding-top: 30px;">
+        <div class="box">
+            <textarea id="msgText" placeholder="Type your anonymous message..."></textarea>
+            <button class="btn btn-primary" onclick="sendMsg()" id="sendBtn">🚀 Send</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECRET CHAT - ROOM LIST ==================== -->
+<div id="chatListPage" class="page">
+    <div class="header">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 20px; width: auto; padding: 8px 16px;" onclick="showMenu()">← Back</button>
+        <div class="logo">💬</div>
+        <h1>My Chats</h1>
+    </div>
+    
+    <div class="container">
+        <div class="box">
+            <h3 style="margin-bottom: 15px;">🔑 Join or Create Room</h3>
+            <input type="text" id="newRoomName" placeholder="Name this chat (e.g., Best Friend)" maxlength="30" 
+                   style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 15px; color: white; font-size: 16px; margin-bottom: 10px;">
+            <input type="text" id="roomCodeInput" placeholder="Room code (auto-generated if empty)" maxlength="20" 
+                   style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 15px; color: white; font-size: 16px; margin-bottom: 15px; text-align: center; font-family: monospace;">
+            
+            <button class="btn btn-chat" onclick="createOrJoinRoom()">🔓 Create / Join Room</button>
+            <button class="btn btn-secondary btn-small" onclick="generateRandomCode()" style="margin-top: 5px;">🎲 Generate Random Code</button>
+        </div>
+        
+        <div class="box">
+            <h3 style="margin-bottom: 15px;">📂 Saved Chats <button class="btn btn-refresh btn-small" onclick="refreshRoomList()" style="float: right; margin: 0;">🔄 Refresh</button></h3>
+            <div id="savedRoomsList" class="room-list">
+                <div class="empty">
+                    <div style="font-size: 40px; margin-bottom: 10px;">💬</div>
+                    <p>No saved chats yet</p>
+                    <p style="font-size: 12px; color: #888; margin-top: 5px;">Create or join a room above</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== CHAT ROOM ==================== -->
+<div id="chatRoomPage" class="page">
+    <div class="header" style="padding: 15px 20px;">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 15px; width: auto; padding: 8px 16px;" onclick="backToRoomList()">← Back</button>
+        <button class="btn-secondary" style="position: absolute; right: 20px; top: 15px; width: auto; padding: 8px 16px; font-size: 12px;" onclick="showRoomQR()">QR</button>
+        <div style="margin: 0 auto; text-align: center;">
+            <div style="font-size: 18px; font-weight: 600;" id="displayRoomName">Room</div>
+            <div style="font-size: 12px; color: #00d084;" id="displayRoomCode">code</div>
+        </div>
+    </div>
+    
+    <div class="container" style="flex: 1; display: flex; flex-direction: column; height: calc(100vh - 80px); padding-bottom: 20px;">
+        <div class="messages-area" id="chatArea"></div>
+        <div class="chat-input-area">
+            <input type="text" class="chat-input" id="chatInput" placeholder="Type a message..." maxlength="500" 
+                   onkeypress="if(event.key==='Enter')sendChat()">
+            <button class="chat-send" onclick="sendChat()">➤</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== ROOM QR MODAL ==================== -->
+<div class="modal-overlay" id="roomQRModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 2000; align-items: center; justify-content: center; padding: 20px;">
+    <div style="background: #16162a; border-radius: 20px; padding: 25px; width: 100%; max-width: 400px; text-align: center;">
+        <h3 style="margin-bottom: 15px;">🔗 Room Invite</h3>
+        <div class="link-box" id="modalRoomLink"></div>
+        <div class="qr-section">
+            <div class="qr-container" id="modalRoomQR"></div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <button class="btn btn-primary" onclick="copyCurrentRoomLink()">📋 Copy</button>
+            <button class="btn btn-whatsapp" onclick="shareCurrentRoomWA()">📱 WhatsApp</button>
+        </div>
+        <button class="btn btn-secondary" onclick="closeRoomQR()" style="margin-top: 10px;">Close</button>
+    </div>
+</div>
+
+<!-- ==================== EDIT NAME MODAL ==================== -->
+<div class="edit-name-modal" id="editNameModal">
+    <div style="background: #16162a; border-radius: 20px; padding: 25px; width: 100%; max-width: 350px;">
+        <h3 style="margin-bottom: 15px;">✏️ Rename Chat</h3>
+        <input type="text" id="editNameInput" placeholder="Enter new name..." maxlength="30" 
+               style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 15px; color: white; font-size: 16px; margin-bottom: 15px;">
+        <div style="display: flex; gap: 10px;">
+            <button class="btn btn-primary" onclick="saveRoomName()" style="flex: 1;">Save</button>
+            <button class="btn btn-secondary" onclick="closeEditName()" style="flex: 1;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================
+// FIREBASE CONFIG
+// ============================================
+const firebaseConfig = {
+    apiKey: "AIzaSyCQoLZal5KkUGnlOLYg9Xg6DOL2LCMU3LE",
+    authDomain: "secret-messages-ca23c.firebaseapp.com",
+    databaseURL: "https://secret-messages-ca23c-default-rtdb.firebaseio.com",
+    projectId: "secret-messages-ca23c",
+    storageBucket: "secret-messages-ca23c.firebasestorage.app",
+    messagingSenderId: "992606318003",
+    appId: "1:992606318003:web:cde3aaafe45f45e098afc6",
+    measurementId: "G-ESFRQVNF9R"
+};
+
+const vapidKey = "BE1tKm-EZ3fE0UorvmuWscAXlOkgMR1WWjVKZSauPSu6hXly4b3Yz6CMkk4GedKXAMRt8PTr3C26bLmCGkSs38A";
+
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+const messaging = firebase.messaging();
+
+// ============================================
+// GLOBAL VARIABLES
+// ============================================
+let myUserId = null;
+let msgRecipientId = null;
+let currentRoom = null;
+let currentRoomName = null;
+let myChatId = null;
+let fcmToken = null;
+let chatMessagesRef = null;
+let inboxMessageKeys = new Set();
+let chatMessageKeys = new Set();
+let savedRooms = [];
+let isScanning = false;
+
+// ============================================
+// INITIALIZATION
+// ============================================
+function init() {
+    myUserId = localStorage.getItem('secretAppUserId');
+    if (!myUserId) {
+        myUserId = 'user_' + Date.now().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 5);
+        localStorage.setItem('secretAppUserId', myUserId);
+    }
+    
+    loadSavedRooms();
+    
+    const params = new URLSearchParams(window.location.search);
+    const user = params.get('user');
+    const room = params.get('room');
+    
+    if (user) {
+        msgRecipientId = user;
+        showPage('sendPage');
+    } else if (room) {
+        autoJoinFromLink(room);
+    } else {
+        showPage('menuPage');
+        setupNotifications();
+        startRealtimeListeners();
+    }
+}
+
+// ============================================
+// NOTIFICATIONS SETUP
+// ============================================
+function setupNotifications() {
+    if ('Notification' in window && Notification.permission === 'default') {
+        document.getElementById('notifBanner').classList.add('show');
+    }
+}
+
+function enablePushNotifications() {
+    Notification.requestPermission().then(permission => {
+        if (permission === 'granted') {
+            document.getElementById('notifBanner').classList.remove('show');
+            initializeFCM();
+            showToast('✅ Notifications enabled!');
+        }
+    });
+}
+
+function initializeFCM() {
+    messaging.getToken({ vapidKey: vapidKey }).then((token) => {
+        if (token) {
+            fcmToken = token;
+            database.ref('fcmTokens/' + myUserId).set({
+                token: token,
+                platform: 'web',
+                lastUpdated: Date.now()
+            });
+            document.getElementById('fcmStatus').classList.add('show');
+        }
+    }).catch(err => console.log('FCM error:', err));
+}
+
+// ============================================
+// REAL-TIME LISTENERS
+// ============================================
+function startRealtimeListeners() {
+    database.ref('messages/' + myUserId).on('child_added', (snapshot) => {
+        const key = snapshot.key;
+        if (inboxMessageKeys.has(key)) return;
+        inboxMessageKeys.add(key);
+        
+        const msg = snapshot.val();
+        const isNew = Date.now() - msg.time < 10000;
+        
+        if (isNew && !document.getElementById('msgPage').classList.contains('active')) {
+            showToast('📨 New secret message!');
+            updateBadge('msgBadge', inboxMessageKeys.size);
+        }
+        
+        if (document.getElementById('msgPage').classList.contains('active')) {
+            displayMessage({...msg, key: key}, isNew);
+        }
+    });
+}
+
+// ============================================
+// SAVED ROOMS MANAGEMENT
+// ============================================
+function loadSavedRooms() {
+    database.ref('savedRooms/' + myUserId).on('value', (snapshot) => {
+        const data = snapshot.val() || {};
+        savedRooms = Object.entries(data).map(([id, room]) => ({id, ...room}));
+        renderSavedRooms();
+    });
+}
+
+function renderSavedRooms() {
+    const container = document.getElementById('savedRoomsList');
+    
+    if (savedRooms.length === 0) {
+        container.innerHTML = `
+            <div class="empty">
+                <div style="font-size: 40px; margin-bottom: 10px;">💬</div>
+                <p>No saved chats yet</p>
+                <p style="font-size: 12px; color: #888; margin-top: 5px;">Create or join a room above</p>
+            </div>`;
+        return;
+    }
+    
+    container.innerHTML = savedRooms.map(room => `
+        <div class="room-item" onclick="enterSavedRoom('${room.id}')">
+            <div class="room-info">
+                <div class="room-name">${escapeHtml(room.name || 'Unnamed Chat')}</div>
+                <div class="room-code">${room.code}</div>
+            </div>
+            ${room.unread ? `<div class="room-unread">${room.unread}</div>` : ''}
+            <button class="delete-room" onclick="event.stopPropagation(); deleteRoom('${room.id}')">🗑️</button>
+        </div>
+    `).join('');
+}
+
+function saveRoom(roomId, roomCode, roomName) {
+    database.ref('savedRooms/' + myUserId + '/' + roomId).set({
+        code: roomCode,
+        name: roomName || roomCode,
+        joinedAt: Date.now(),
+        lastAccessed: Date.now()
+    });
+}
+
+function deleteRoom(roomId) {
+    if (confirm('Delete this chat?')) {
+        database.ref('savedRooms/' + myUserId + '/' + roomId).remove();
+        showToast('🗑️ Chat deleted');
+    }
+}
+
+function refreshRoomList() {
+    loadSavedRooms();
+    showToast('🔄 Refreshed');
+}
+
+// ============================================
+// CHAT FUNCTIONS
+// ============================================
+function showChat() {
+    showPage('chatListPage');
+    loadSavedRooms();
+}
+
+function generateRandomCode() {
+    const code = Math.random().toString(36).substring(2, 8).toLowerCase();
+    document.getElementById('roomCodeInput').value = code;
+}
+
+function createOrJoinRoom() {
+    const name = document.getElementById('newRoomName').value.trim();
+    let code = document.getElementById('roomCodeInput').value.trim().toLowerCase();
+    
+    if (!name) {
+        showToast('❌ Please enter a name for this chat');
+        return;
+    }
+    
+    if (!code) {
+        code = Math.random().toString(36).substring(2, 8).toLowerCase();
+    }
+    
+    if (code.length < 3) {
+        showToast('❌ Code must be 3+ characters');
+        return;
+    }
+    
+    code = code.replace(/[^a-z0-9]/g, '');
+    
+    const roomId = 'room_' + Date.now();
+    saveRoom(roomId, code, name);
+    enterRoom(code, name, roomId);
+}
+
+function autoJoinFromLink(code) {
+    const existing = savedRooms.find(r => r.code === code);
+    if (existing) {
+        enterRoom(code, existing.name, existing.id);
+    } else {
+        const roomId = 'room_' + Date.now();
+        saveRoom(roomId, code, 'Chat ' + code.substring(0, 4));
+        enterRoom(code, 'Chat ' + code.substring(0, 4), roomId);
+    }
+}
+
+function enterSavedRoom(roomId) {
+    const room = savedRooms.find(r => r.id === roomId);
+    if (room) {
+        database.ref('savedRooms/' + myUserId + '/' + roomId + '/lastAccessed').set(Date.now());
+        enterRoom(room.code, room.name, roomId);
+    }
+}
+
+function enterRoom(roomCode, roomName, roomId) {
+    currentRoom = roomCode;
+    currentRoomName = roomName;
+    myChatId = 'chatter_' + myUserId.substring(0, 8);
+    chatMessageKeys.clear();
+    
+    document.getElementById('displayRoomName').textContent = roomName;
+    document.getElementById('displayRoomCode').textContent = roomCode;
+    showPage('chatRoomPage');
+    
+    const chatArea = document.getElementById('chatArea');
+    chatArea.innerHTML = '<div style="text-align: center; padding: 50px; color: #666;">Loading messages...</div>';
+    
+    if (chatMessagesRef) {
+        chatMessagesRef.off();
+    }
+    
+    chatMessagesRef = database.ref('chats/' + currentRoom + '/messages');
+    
+    chatMessagesRef.once('value', (snapshot) => {
+        const data = snapshot.val();
+        chatArea.innerHTML = '';
+        
+        if (data) {
+            const messages = Object.entries(data).map(([key, msg]) => ({
+                key: key,
+                ...msg
+            })).sort((a, b) => a.time - b.time);
+            
+            messages.forEach(msg => {
+                chatMessageKeys.add(msg.key);
+                appendMessage(msg, msg.key);
+            });
+            
+            chatArea.scrollTop = chatArea.scrollHeight;
+        } else {
+            chatArea.innerHTML = '<div style="text-align: center; color: #666; padding: 50px;">No messages yet. Start chatting!</div>';
+        }
+    });
+    
+    chatMessagesRef.on('child_added', (snapshot) => {
+        const key = snapshot.key;
+        if (chatMessageKeys.has(key)) return;
+        chatMessageKeys.add(key);
+        
+        const msg = snapshot.val();
+        
+        const emptyMsg = chatArea.querySelector('div[style*="No messages yet"]');
+        if (emptyMsg) emptyMsg.remove();
+        
+        appendMessage(msg, key);
+        chatArea.scrollTop = chatArea.scrollHeight;
+        
+        if (msg.userId !== myChatId && Date.now() - msg.time < 5000) {
+            playSound();
+        }
+    });
+}
+
+function appendMessage(msg, key) {
+    const chatArea = document.getElementById('chatArea');
+    const isMine = msg.userId === myChatId;
+    
+    const div = document.createElement('div');
+    div.className = 'chat-message ' + (isMine ? 'sent' : 'received');
+    div.setAttribute('data-key', key);
+    
+    let senderHtml = '';
+    if (!isMine) {
+        const senderShort = msg.userId ? msg.userId.substring(msg.userId.length - 4) : '????';
+        senderHtml = `<div class="sender-name">Anonymous ${senderShort}</div>`;
+    }
+    
+    div.innerHTML = `
+        ${senderHtml}
+        ${escapeHtml(msg.text)}
+        <span class="chat-time">${formatTime(msg.time)}</span>
+    `;
+    
+    chatArea.appendChild(div);
+}
+
+function sendChat() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    
+    if (!text || !currentRoom) return;
+    
+    const msgData = {
+        text: text,
+        userId: myChatId,
+        time: Date.now()
+    };
+    
+    chatMessagesRef.push(msgData);
+    input.value = '';
+    input.focus();
+}
+
+function backToRoomList() {
+    if (chatMessagesRef) {
+        chatMessagesRef.off();
+    }
+    currentRoom = null;
+    chatMessageKeys.clear();
+    showChat();
+}
+
+function showRoomQR() {
+    const baseUrl = window.location.origin + window.location.pathname;
+    const link = baseUrl + '?room=' + currentRoom;
+    document.getElementById('modalRoomLink').textContent = link;
+    
+    const qrContainer = document.getElementById('modalRoomQR');
+    qrContainer.innerHTML = '';
+    new QRCode(qrContainer, {
+        text: link,
+        width: 200,
+        height: 200,
+        colorDark: "#1a1a2e",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+    });
+    
+    document.getElementById('roomQRModal').style.display = 'flex';
+}
+
+function closeRoomQR() {
+    document.getElementById('roomQRModal').style.display = 'none';
+}
+
+function copyCurrentRoomLink() {
+    const link = document.getElementById('modalRoomLink').textContent;
+    navigator.clipboard.writeText(link).then(() => showToast('✅ Copied!'));
+}
+
+function shareCurrentRoomWA() {
+    const link = document.getElementById('modalRoomLink').textContent;
+    const text = `Join my secret chat: ${currentRoomName}! 💬\n\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+// ============================================
+// MESSAGE FUNCTIONS
+// ============================================
+function showMessages() {
+    showPage('msgPage');
+    updateBadge('msgBadge', 0);
+    
+    const baseUrl = window.location.origin + window.location.pathname;
+    const msgUrl = baseUrl + '?user=' + myUserId;
+    document.getElementById('msgLink').textContent = msgUrl;
+    
+    setTimeout(() => {
+        const qrContainer = document.getElementById('msgQR');
+        qrContainer.innerHTML = '';
+        new QRCode(qrContainer, {
+            text: msgUrl,
+            width: 200,
+            height: 200,
+            colorDark: "#1a1a2e",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.H
+        });
+    }, 100);
+    
+    loadExistingMessages();
+}
+
+function loadExistingMessages() {
+    database.ref('messages/' + myUserId).once('value', (snapshot) => {
+        const data = snapshot.val();
+        const container = document.getElementById('msgList');
+        
+        if (data) {
+            container.innerHTML = '';
+            inboxMessageKeys.clear();
+            
+            const msgs = Object.entries(data).map(([key, val]) => ({...val, key})).reverse();
+            msgs.forEach(msg => {
+                inboxMessageKeys.add(msg.key);
+                displayMessage(msg, false);
+            });
+            
+            document.getElementById('msgCount').textContent = msgs.length;
+        }
+    });
+}
+
+function displayMessage(msg, isNew) {
+    const container = document.getElementById('msgList');
+    if (container.querySelector('.empty')) {
+        container.innerHTML = '';
+    }
+    
+    const div = document.createElement('div');
+    div.className = 'message' + (isNew ? ' new' : '');
+    div.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+            <div style="width: 35px; height: 35px; background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">🎭</div>
+            <div style="font-weight: 600;">Anonymous</div>
+            <div style="color: #666; font-size: 12px; margin-left: auto;">${formatTime(msg.time)}</div>
+            ${isNew ? '<span style="background: #ff4757; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px;">NEW</span>' : ''}
+        </div>
+        <div>${escapeHtml(msg.text)}</div>
+    `;
+    
+    container.insertBefore(div, container.firstChild);
+    document.getElementById('msgCount').textContent = inboxMessageKeys.size;
+    
+    if (isNew) {
+        setTimeout(() => div.classList.remove('new'), 3000);
+    }
+}
+
+function sendMsg() {
+    const text = document.getElementById('msgText').value.trim();
+    if (!text || !msgRecipientId) return;
+    
+    const btn = document.getElementById('sendBtn');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Sending...';
+    
+    database.ref('messages/' + msgRecipientId).push({
+        text: text,
+        time: Date.now(),
+        to: msgRecipientId,
+        read: false
+    }).then(() => {
+        showToast('✅ Sent!');
+        setTimeout(() => {
+            showMenu();
+            document.getElementById('msgText').value = '';
+            btn.disabled = false;
+            btn.innerHTML = '🚀 Send';
+        }, 1000);
+    });
+}
+
+// ============================================
+// QR SCANNER - FIXED VERSION
+// ============================================
+let scannerStream = null;
+let jsQRLoaded = false;
+let scanInterval = null;
+
+function loadJsQR() {
+    if (jsQRLoaded) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+        script.onload = () => { jsQRLoaded = true; resolve(); };
+        script.onerror = () => reject(new Error('Failed to load jsQR'));
+        document.head.appendChild(script);
+    });
+}
+
+async function openScanner() {
+    try {
+        await loadJsQR();
+        const modal = document.getElementById('scannerModal');
+        const status = document.getElementById('scannerStatus');
+        
+        modal.classList.add('show');
+        isScanning = true;
+        status.textContent = 'Starting camera...';
+        
+        const video = document.getElementById('scannerVideo');
+        
+        // Check if getUserMedia is supported
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            status.textContent = '❌ Camera not supported on this device';
+            showToast('Camera not supported');
+            return;
+        }
+        
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { 
+                facingMode: 'environment',
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            },
+            audio: false
+        });
+        
+        scannerStream = stream;
+        video.srcObject = stream;
+        
+        // Wait for video to be ready
+        video.onloadedmetadata = () => {
+            video.play();
+            status.textContent = 'Point camera at QR code';
+            startScanLoop();
+        };
+        
+        video.onerror = () => {
+            status.textContent = '❌ Camera error';
+            showToast('Camera error');
+        };
+        
+    } catch (err) {
+        console.error('Scanner error:', err);
+        document.getElementById('scannerStatus').textContent = '❌ Camera access denied';
+        showToast('Camera access denied or not available');
+        setTimeout(closeScanner, 2000);
+    }
+}
+
+function startScanLoop() {
+    if (scanInterval) clearInterval(scanInterval);
+    
+    const video = document.getElementById('scannerVideo');
+    const status = document.getElementById('scannerStatus');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    scanInterval = setInterval(() => {
+        if (!isScanning || !video || video.readyState !== video.HAVE_ENOUGH_DATA) {
+            return;
+        }
+        
+        try {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                inversionAttempts: 'attemptBoth'
+            });
+            
+            if (code && code.data) {
+                status.textContent = '✅ QR Code detected!';
+                handleScannedCode(code.data);
+            }
+        } catch (e) {
+            console.error('Scan error:', e);
+        }
+    }, 200); // Check every 200ms
+}
+
+function handleScannedCode(data) {
+    try {
+        // Try to parse as URL
+        let url;
+        try {
+            url = new URL(data);
+        } catch (e) {
+            // If not a URL, check if it's just a code
+            if (data.length >= 3 && data.length <= 20) {
+                // Treat as room code
+                closeScanner();
+                showToast('✅ Room code detected!');
+                setTimeout(() => {
+                    autoJoinFromLink(data.toLowerCase().trim());
+                }, 500);
+                return;
+            }
+            throw e;
+        }
+        
+        const user = url.searchParams.get('user');
+        const room = url.searchParams.get('room');
+        
+        if (user || room) {
+            closeScanner();
+            showToast('✅ QR detected!');
+            setTimeout(() => {
+                if (user) {
+                    msgRecipientId = user;
+                    showPage('sendPage');
+                } else if (room) {
+                    autoJoinFromLink(room);
+                }
+            }, 500);
+        } else {
+            document.getElementById('scannerStatus').textContent = '⚠️ Invalid QR code';
+        }
+    } catch (e) {
+        document.getElementById('scannerStatus').textContent = '⚠️ Invalid QR code';
+        console.error('QR parse error:', e);
+    }
+}
+
+function closeScanner() {
+    isScanning = false;
+    if (scanInterval) {
+        clearInterval(scanInterval);
+        scanInterval = null;
+    }
+    
+    document.getElementById('scannerModal').classList.remove('show');
+    
+    if (scannerStream) {
+        scannerStream.getTracks().forEach(track => track.stop());
+        scannerStream = null;
+    }
+    
+    const video = document.getElementById('scannerVideo');
+    if (video) {
+        video.srcObject = null;
+    }
+}
+
+// ============================================
+// UTILITIES
+// ============================================
+function showPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+}
+
+function showMenu() {
+    showPage('menuPage');
+}
+
+function copyLink(type) {
+    const id = type === 'msg' ? 'msgLink' : 'chatLink';
+    navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => showToast('✅ Copied!'));
+}
+
+function shareWhatsApp(type) {
+    const id = type === 'msg' ? 'msgLink' : 'chatLink';
+    const link = document.getElementById(id).textContent;
+    const text = type === 'msg' ? `Send me secret messages! 🎭\n${link}` : `Join my chat! 💬\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function downloadQR(type) {
+    const container = document.getElementById(type + 'QR');
+    const canvas = container.querySelector('canvas');
+    if (canvas) {
+        const link = document.createElement('a');
+        link.download = `secret-${type}-${myUserId.substring(0, 8)}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('✅ QR downloaded!');
+    }
+}
+
+function formatTime(ts) {
+    return new Date(ts).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function playSound() {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(800, ctx.currentTime);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.2);
+    } catch(e) {}
+}
+
+function updateBadge(id, count) {
+    const badge = document.getElementById(id);
+    if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.classList.add('show');
+    } else {
+        badge.classList.remove('show');
+    }
+}
+
+// Start
+window.onload = init;
+</script>
+</body>
+</html>
